@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import logging
+import secrets
+import uuid
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
@@ -21,11 +23,25 @@ app = FastAPI(
     description="Multi-agent literature review service (arXiv search + summarization).",
 )
 
+def require_api_key(x_api_key: str | None = Header(default=None)) -> None:
+    """Constant-time API key check; a no-op when API_KEY is not configured."""
+    expected = settings.api_key
+    if expected and not (x_api_key and secrets.compare_digest(x_api_key, expected)):
+        raise HTTPException(status_code=401, detail="Missing or invalid API key")
+
+
+def _internal_error(context: str) -> str:
+    """Log the full exception server-side; give the client only a reference ID."""
+    ref = uuid.uuid4().hex[:12]
+    logger.exception("Unhandled error during %s (ref=%s)", context, ref)
+    return f"Internal error (ref {ref}). Check server logs."
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "X-API-Key"],
 )
 
 
@@ -38,7 +54,7 @@ async def health() -> HealthResponse:
     )
 
 
-@app.post("/api/v1/literature-review")
+@app.post("/api/v1/literature-review", dependencies=[Depends(require_api_key)])
 async def literature_review(request: LitReviewRequest) -> StreamingResponse:
     """Streams the literature review back as Server-Sent Events so a
     frontend can render it incrementally, matching the original
@@ -53,14 +69,13 @@ async def literature_review(request: LitReviewRequest) -> StreamingResponse:
             yield "event: done\ndata: {}\n\n"
         except GuardrailViolation as exc:
             yield f"event: error\ndata: {exc}\n\n"
-        except Exception as exc:  # noqa: BLE001
-            logger.exception("Unhandled error during literature review run")
-            yield f"event: error\ndata: Internal error: {exc}\n\n"
+        except Exception:  # noqa: BLE001
+            yield f"event: error\ndata: {_internal_error('v1 review run')}\n\n"
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
 
 
-@app.post("/api/v2/literature-review")
+@app.post("/api/v2/literature-review", dependencies=[Depends(require_api_key)])
 async def literature_review_v2(request: LitReviewRequest) -> dict:
     """Planned, verified review: returns the review, the papers, the
     citation verification report and per-stage timings as JSON."""
@@ -68,10 +83,12 @@ async def literature_review_v2(request: LitReviewRequest) -> dict:
         result = await run_pipeline(request.topic, request.num_papers)
     except GuardrailViolation as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=_internal_error("v2 review run")) from exc
     return result.to_dict()
 
 
-@app.post("/api/v2/literature-review/stream")
+@app.post("/api/v2/literature-review/stream", dependencies=[Depends(require_api_key)])
 async def literature_review_v2_stream(request: LitReviewRequest) -> StreamingResponse:
     """Streams stage events (plan, search, verify rounds, final) as SSE."""
 
@@ -81,9 +98,8 @@ async def literature_review_v2_stream(request: LitReviewRequest) -> StreamingRes
                 yield event_to_sse(event)
         except GuardrailViolation as exc:
             yield f"event: error\ndata: {exc}\n\n"
-        except Exception as exc:  # noqa: BLE001
-            logger.exception("Unhandled error during v2 review run")
-            yield f"event: error\ndata: Internal error: {exc}\n\n"
+        except Exception:  # noqa: BLE001
+            yield f"event: error\ndata: {_internal_error('v2 review run')}\n\n"
 
     return StreamingResponse(events(), media_type="text/event-stream")
 

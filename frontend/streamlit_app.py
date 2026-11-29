@@ -12,6 +12,7 @@ import requests
 import streamlit as st
 
 BACKEND_URL = os.environ.get("BACKEND_URL", "http://localhost:8000")
+BACKEND_API_KEY = os.environ.get("BACKEND_API_KEY", "")
 
 st.set_page_config(page_title="AutoGen Literature Review Assistant", page_icon="📚")
 st.title("📚 AI Literature Review Assistant")
@@ -41,6 +42,7 @@ if run_button:
             with requests.post(
                 f"{BACKEND_URL}/api/v1/literature-review",
                 json={"topic": topic, "num_papers": num_papers},
+                headers={"X-API-Key": BACKEND_API_KEY} if BACKEND_API_KEY else {},
                 stream=True,
                 timeout=120,
             ) as resp:

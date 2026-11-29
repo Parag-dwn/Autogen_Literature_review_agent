@@ -9,4 +9,7 @@ COPY streamlit_app.py .
 
 EXPOSE 8501
 
+RUN useradd --create-home appuser
+USER appuser
+
 CMD ["streamlit", "run", "streamlit_app.py", "--server.address=0.0.0.0", "--server.port=8501"]

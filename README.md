@@ -47,7 +47,7 @@ final ──────────► review + bibliography built from retriev
 
 ### Tests
 
-38 tests in total. The 18 new ones use AutoGen's `ReplayChatCompletionClient` and a fake arXiv fetcher, so CI needs no keys and no network. They cover:
+43 tests in total (including 5 security regression tests). The 18 new ones use AutoGen's `ReplayChatCompletionClient` and a fake arXiv fetcher, so CI needs no keys and no network. They cover:
 
 - de-duplication
 - a hallucinated citation triggering a revision
@@ -59,6 +59,21 @@ final ──────────► review + bibliography built from retriev
 - cache hits
 - stage streaming
 - the verifier rules
+
+## Security
+
+A security audit was carried out on 2026-11-29 using Bandit, pip-audit, detect-secrets and a manual review. Regression tests are in `backend/tests/test_security.py`.
+
+| Finding | Fix |
+| --- | --- |
+| Review endpoints had no authentication, so anyone who could reach the API could spend your Groq/Gemini quota. | An optional `X-API-Key` check (constant-time comparison). Docker Compose now requires `API_KEY`, and the frontend sends it. |
+| Error events returned the raw exception text to the client, which could expose upstream URLs or key fragments. | Clients now get a reference ID only. Full details go to the server log. |
+| The frontend pinned `streamlit` 1.63, which pulls in `pillow` 12.3.0 (42 known CVEs), and `requests` 2.32.3 (4 CVEs). | `streamlit` 1.67.0, `pillow` 13.0.0 and `requests` 2.34.2. pip-audit is now clean. |
+| The frontend container ran as root. | It now runs as a non-root `appuser`. |
+| CORS allowed every method and header, and the backend was published on all interfaces. | CORS is limited to GET/POST with `Content-Type` and `X-API-Key`. The backend is bound to `127.0.0.1`. |
+| CI ran with GitHub's default token permissions. | CI now runs with `permissions: contents: read`. |
+
+There is still no rate limiting; deploy behind a gateway for public use. Injected instructions in paper abstracts are stripped by pattern matching (defence in depth), and the citation verifier independently rejects any citation the writer invents.
 
 ## What changed from the original prototype (v2)
 
@@ -81,6 +96,7 @@ final ──────────► review + bibliography built from retriev
 ```bash
 cp backend/.env.example backend/.env
 # add your free GROQ_API_KEY and/or GEMINI_API_KEY — see docs/RUNBOOK.md
+export API_KEY=$(openssl rand -hex 24)   # required: protects the API (and your LLM quota)
 docker compose up --build
 ```
 Then open http://localhost:8501.

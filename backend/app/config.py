@@ -26,6 +26,11 @@ class Settings(BaseSettings):
     max_topic_length: int = 300
     allowed_origins: str = "http://localhost:8501"  # comma separated
 
+    # --- Access control ---
+    # When set, review endpoints require header `X-API-Key: <value>`. Set this
+    # for any deployment reachable by others, or anyone can spend your LLM quota.
+    api_key: str | None = None
+
     # --- Agentic pipeline ---
     cache_path: str = "arxiv_cache.sqlite"   # empty string disables the cache
     tool_retries: int = 2

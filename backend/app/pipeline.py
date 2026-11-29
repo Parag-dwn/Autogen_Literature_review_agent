@@ -150,7 +150,8 @@ async def run_pipeline(topic: str, num_papers: int = 5, **kwargs) -> ReviewResul
     async for event in stream_pipeline(topic, num_papers, **kwargs):
         if event["stage"] == "final":
             final = event["result"]
-    assert final is not None
+    if final is None:
+        raise RuntimeError("pipeline finished without a final result")
     return ReviewResult(**final)
 
 
