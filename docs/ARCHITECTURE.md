@@ -85,3 +85,11 @@ going. We deliberately did **not** migrate to MAF in this pass because:
 
 Revisit this once MAF's tool-calling and streaming APIs are exercised more
 in the field, or once AutoGen stops receiving security patches.
+
+## v3 additions: verification loop
+
+- **Why a deterministic verifier and not an LLM critic?** It is cheap, reproducible and cannot itself hallucinate. The LLM writer gets concrete, checkable feedback (for example "remove [arXiv:2404.99999]"), and the revision loop has a hard upper bound (`MAX_REVISIONS`, default 2).
+- **The bibliography is never model output.** It is rendered from retrieved arXiv metadata, and only for IDs that passed verification.
+- **Tool failure handling.** The arXiv tool retries with exponential backoff and raises `ToolError` once retries are exhausted. `search_many` drops the failed sub-queries and carries on, and the pipeline returns `no_papers` instead of crashing.
+- **Memory.** `PaperCache` (SQLite, 7-day TTL, normalised query keys) persists search results across runs and processes. This matters because arXiv rate-limits aggressively.
+- **Known gap.** Grounding uses lexical overlap, which catches 88% of injected ungrounded claims offline. The planned upgrade is an NLI or LLM-as-judge faithfulness check, with RAGAS-style scoring on the live eval.

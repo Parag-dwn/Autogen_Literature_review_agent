@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
 from .agents import run_litrev
+from .pipeline import event_to_sse, run_pipeline, stream_pipeline
 from .config import settings
 from .guardrails import GuardrailViolation
 from .schemas import HealthResponse, LitReviewRequest
@@ -16,7 +17,7 @@ logger = logging.getLogger("litrev.api")
 
 app = FastAPI(
     title="AutoGen Literature Review API",
-    version="2.0.0",
+    version="3.0.0",
     description="Multi-agent literature review service (arXiv search + summarization).",
 )
 
@@ -57,6 +58,34 @@ async def literature_review(request: LitReviewRequest) -> StreamingResponse:
             yield f"event: error\ndata: Internal error: {exc}\n\n"
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+@app.post("/api/v2/literature-review")
+async def literature_review_v2(request: LitReviewRequest) -> dict:
+    """Planned, verified review: returns the review, the papers, the
+    citation verification report and per-stage timings as JSON."""
+    try:
+        result = await run_pipeline(request.topic, request.num_papers)
+    except GuardrailViolation as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return result.to_dict()
+
+
+@app.post("/api/v2/literature-review/stream")
+async def literature_review_v2_stream(request: LitReviewRequest) -> StreamingResponse:
+    """Streams stage events (plan, search, verify rounds, final) as SSE."""
+
+    async def events():
+        try:
+            async for event in stream_pipeline(request.topic, request.num_papers):
+                yield event_to_sse(event)
+        except GuardrailViolation as exc:
+            yield f"event: error\ndata: {exc}\n\n"
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("Unhandled error during v2 review run")
+            yield f"event: error\ndata: Internal error: {exc}\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream")
 
 
 @app.exception_handler(GuardrailViolation)

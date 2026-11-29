@@ -7,4 +7,4 @@ venv/
 .mypy_cache/
 *.egg-info/
 .DS_Store
-.env.example
+.env.examplearxiv_cache.sqlite

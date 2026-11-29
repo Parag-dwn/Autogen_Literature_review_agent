@@ -1,0 +1,14 @@
+{
+  "offline_verifier": {
+    "cases": 200,
+    "detection_precision": 1.0,
+    "detection_recall": 0.96,
+    "clean_false_alarm_rate": 0.0,
+    "accuracy_by_kind": {
+      "clean": 1.0,
+      "fabricated_id": 1.0,
+      "wrong_author_year": 1.0,
+      "ungrounded_claim": 0.88
+    }
+  }
+}

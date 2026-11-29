@@ -26,6 +26,14 @@ class Settings(BaseSettings):
     max_topic_length: int = 300
     allowed_origins: str = "http://localhost:8501"  # comma separated
 
+    # --- Agentic pipeline ---
+    cache_path: str = "arxiv_cache.sqlite"   # empty string disables the cache
+    tool_retries: int = 2
+    tool_backoff_seconds: float = 1.0
+    max_sub_queries: int = 4
+    max_revisions: int = 2
+    min_grounding_overlap: float = 0.08
+
     @property
     def cors_origins(self) -> list[str]:
         return [o.strip() for o in self.allowed_origins.split(",") if o.strip()]

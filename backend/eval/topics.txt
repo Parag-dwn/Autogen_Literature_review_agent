@@ -1,0 +1,10 @@
+Retrieval-augmented generation
+LLM agents tool use
+Parameter-efficient fine-tuning of large language models
+Hallucination detection in large language models
+Prompt injection attacks on LLM applications
+Evaluation of retrieval augmented generation
+Speculative decoding for LLM inference
+Vision transformers for medical imaging
+Federated learning privacy
+Graph neural networks for drug discovery
